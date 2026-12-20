@@ -663,9 +663,9 @@ def run(base):
             st, hb = http_get(HUB_URL)
             html = hb.decode('utf-8', 'ignore')
             has_card = './world-now/' in html and 'world-now/icons/icon-192.png' in html
-            has_35 = '앱 35개' in html
+            has_35 = bool(re.search(r'앱\s*(3[5-9]|[4-9]\d)개', html))
             st2, _ = http_get(HUB_URL + 'world-now/icons/icon-192.png')
-            check('hub: 35th app card + icon + count', has_card and has_35 and st2 == 200, 'card=%s count35=%s icon=%s' % (has_card, has_35, st2))
+            check('hub: world-now app card + icon + app count (35+)', has_card and has_35 and st2 == 200, 'card=%s count35=%s icon=%s' % (has_card, has_35, st2))
         except Exception as e:
             check('hub: 35th app card + icon + count', False, str(e))
 
