@@ -3,7 +3,11 @@
  * 실시간(센서·관측) 데이터
  *   1) USGS Earthquake GeoJSON Feed — 지진 (CORS 허용, API 키 없음)
  *   2) NASA EONET v3 — 자연재해(산불·화산·태풍·홍수 등) (CORS 허용, API 키 없음)
- *   3) Deutsche Welle World RSS — 국제 속보 헤드라인 (CORS 허용, 원문 그대로)
+ *   3) 언어별 세계 속보 RSS
+ *      - KO: Google 뉴스 세계면(hl=ko) → rss2json CORS 경유 (실패 시 BBC 코리아 → DW 영문)
+ *      - JA: Google ニュース 世界(hl=ja) → rss2json CORS 경유 (실패 시 DW 영문)
+ *      - EN: Deutsche Welle World RSS 직접 호출 (CORS *)
+ *      (Google 뉴스 RSS는 원래 CORS 헤더가 없어 브라우저 직접 호출이 막힘 → rss2json.com이 대신 받아 JSON으로 전달)
  *
  * 고정 참조 구역 (실시간 센서 데이터 아님 — 공식 최신 뉴스 링크로 연결)
  *   주요 진행 중 분쟁 지역을 지도에 안내하기 위한 "고정 참조" 레이어.
@@ -15,6 +19,31 @@ window.WORLDNOW_DATA = {
   usgsWeek: 'https://earthquake.usgs.gov/earthquakes/feed/v1.0/summary/4.5_week.geojson',
   eonet: 'https://eonet.gsfc.nasa.gov/api/v3/events?status=open&limit=60',
   dwWorld: 'https://rss.dw.com/rdf/rss-en-world',
+  /* 언어별 속보 소스 체인 — 앞에서부터 시도, 모두 실패하면 DW 영문으로 폴백(배지로 정직하게 표시) */
+  newsFeeds: {
+    ko: [
+      {
+        id: 'gnews-ko', kind: 'rss2json', via: 'Google 뉴스', source: '',
+        rss: 'https://news.google.com/rss/headlines/section/topic/WORLD?hl=ko&gl=KR&ceid=KR:ko',
+        url: 'https://api.rss2json.com/v1/api.json?rss_url=https%3A%2F%2Fnews.google.com%2Frss%2Fheadlines%2Fsection%2Ftopic%2FWORLD%3Fhl%3Dko%26gl%3DKR%26ceid%3DKR%3Ako'
+      },
+      {
+        id: 'bbc-ko', kind: 'rss2json', via: 'BBC', source: 'BBC 코리아',
+        rss: 'https://feeds.bbci.co.uk/korean/rss.xml',
+        url: 'https://api.rss2json.com/v1/api.json?rss_url=https%3A%2F%2Ffeeds.bbci.co.uk%2Fkorean%2Frss.xml'
+      }
+    ],
+    ja: [
+      {
+        id: 'gnews-ja', kind: 'rss2json', via: 'Google ニュース', source: '',
+        rss: 'https://news.google.com/rss/headlines/section/topic/WORLD?hl=ja&gl=JP&ceid=JP:ja',
+        url: 'https://api.rss2json.com/v1/api.json?rss_url=https%3A%2F%2Fnews.google.com%2Frss%2Fheadlines%2Fsection%2Ftopic%2FWORLD%3Fhl%3Dja%26gl%3DJP%26ceid%3DJP%3Aja'
+      }
+    ],
+    en: [
+      { id: 'dw-en', kind: 'rss', via: 'DW', source: 'DW', url: 'https://rss.dw.com/rdf/rss-en-world' }
+    ]
+  },
   refAsOf: '2026-12-21',
   refListUrl: 'https://en.wikipedia.org/wiki/List_of_ongoing_armed_conflicts',
   refSourceName: 'ReliefWeb (UN OCHA)',

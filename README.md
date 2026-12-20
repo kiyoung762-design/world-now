@@ -16,7 +16,9 @@
 | 🟠 **지진** (오늘) | USGS Earthquake Feed | `https://earthquake.usgs.gov/earthquakes/feed/v1.0/summary/2.5_day.geojson` | ✅ CORS `*` · 실제 M2.5+ 45건 |
 | 🟠 **지진** (7일) | USGS Earthquake Feed | `https://earthquake.usgs.gov/earthquakes/feed/v1.0/summary/4.5_week.geojson` | ✅ CORS `*` · 실제 M4.5+ 109건 |
 | 🔥🌀 **자연재해** | NASA EONET v3 | `https://eonet.gsfc.nasa.gov/api/v3/events?status=open&limit=60` | ✅ CORS `*` · open 60건 (산불·화산·태풍·해빙 등) |
-| 🌐 **국제 속보** | Deutsche Welle World RSS | `https://rss.dw.com/rdf/rss-en-world` | ✅ CORS `*` · 헤드라인 12건 (영문 원문) |
+| 🌐 **국제 속보 (KO)** | Google 뉴스 세계면 (`hl=ko&gl=KR`) | `news.google.com/rss/headlines/section/topic/WORLD?hl=ko&gl=KR&ceid=KR:ko` → `api.rss2json.com` CORS 경유 | ✅ 실제 한글 헤드라인 10건 · 언론사 배지 |
+| 🌐 **국제 속보 (JA)** | Google ニュース 世界 (`hl=ja&gl=JP`) | `news.google.com/rss/headlines/section/topic/WORLD?hl=ja&gl=JP&ceid=JP:ja` → `api.rss2json.com` CORS 경유 | ✅ 실제 일본어 헤드라인 10건 · 언론사 배지 |
+| 🌐 **국제 속보 (EN)** | Deutsche Welle World RSS | `https://rss.dw.com/rdf/rss-en-world` | ✅ CORS `*` · 헤드라인 12건 (영문 원문) |
 | 🔴 **분쟁·위기 (고정 참조)** | ReliefWeb(UN OCHA) 국가 페이지 링크 + 위키백과 개요 | 17개 구역 · 기준일 `2026-12-21` | ⚠️ **고정 참조 구역** — 실시간 센서 데이터 아님 |
 
 ### 연동하지 않은(또는 대체한) 소스와 이유
@@ -25,7 +27,9 @@
 - **ReliefWeb API** — v1(`api.reliefweb.int/v1/disasters`)은 **HTTP 410 Decommissioned**, v2는 `appname` 승인이 필요해 `worldnow` 등 임의 값은 **HTTP 403** → API 대신 **ReliefWeb 국가별 공식 뉴스 페이지 링크**를 고정 참조 구역에 연결.
 - **GDELT GEO/DOC API** — GEO 경로 **HTTP 404**, DOC API **HTTP 429**(요청 제한 응답 지속) → 제외.
 - **UCDP GED API** — **HTTP 401** (액세스 토큰 필요) → 제외.
-- **Yonhap 등 국내 RSS** — CORS 헤더 없음 → 브라우저에서 직접 호출 불가로 제외.
+- **Yonhap·BBC 코리아 등 국내외 RSS 직접 호출** — CORS 헤더 없음 → 브라우저에서 직접 호출 불가. 대신 **Google 뉴스 세계면(KO/JA)을 `api.rss2json.com` CORS 경유**로 받아 언어별 실제 헤드라인을 표시.
+- **api.allorigins.win / codetabs / corsproxy.io** — 2026-12-21 테스트 기준 각각 HTTP 522/521, 401(API 키 요구)로 불가 → `api.rss2json.com`(HTTP 200 · CORS 응답 · Google 뉴스 실제 파싱 확인)만 사용.
+- **속보 소스 폴백** — KO/JA 속보 체인이 모두 실패하면 DW 영문 World RSS로 폴백하고, 목록 상단에 **`일시적 영문 원문 표시`** 배지로 숨김 없이 안내.
 
 > ⚠️ **분쟁·위기 레이어 안내**: 지도 위 빨간 다이아몬드(`!`)는 실시간 센서 데이터가 아니라 **주요 진행 중 분쟁 지역을 안내하는 고정 참조 구역**입니다. 카드에 `고정 참조` 배지·기준일·안내문이 표시되고, `ReliefWeb 최신 소식`·`위키백과 개요`·`진행 중인 분쟁 최신 목록` 링크로 연결됩니다.
 
@@ -41,7 +45,8 @@
 - **상단 요약 숫자 칩** — `지진 N건 · 자연재해 N건 · 위기·분쟁 N건(참조)`, 탭하면 해당 필터로 전환.
 - **카테고리 필터** — 전체 / 지진 / 산불·화산 / 태풍·홍수 / 분쟁·위기 (각 개수 표시).
 - **기간 전환** — `오늘`(USGS 2.5_day) / `7일`(USGS 4.5_week). 자연재해는 NASA EONET `status=open` 진행 중 이벤트 기준.
-- **실시간 피드 시트** — 하단 드래그/토글 시트. 최신순 목록, 탭하면 상세 카드. `🌐 세계 속보` 탭에서 DW World 헤드라인(영문 원문) 확인.
+- **실시간 피드 시트** — 하단 드래그/토글 시트. 최신순 목록, 탭하면 상세 카드. `🌐 세계 속보` 탭은 **KO는 실제 한국어 헤드라인(Google 뉴스 세계면 · 언론사 배지)**, **JA는 일본어 헤드라인(Google ニュース 世界)**, **EN은 DW World 헤드라인(영문 원문)**.
+- **지명·재해 유형 현지화 (`js/geo.js`)** — KO/JA에서 USGS 지진 위치를 `이란 쿠흐 세피드 남남동 117km` · `알래스카주 데날리 국립공원 남남동 26km` · `반다해` · `중대서양 해령 남부` · `일본 홋카이도 동쪽`처럼 방향·거리 규칙 + 국가/해역/주/도시 사전(200+ 지명)으로 변환. NASA EONET 유형도 `산불 · Marsh 2 (애리조나주)` · `카랑탕 화산 (인도네시아)` · `계획 소각 · … (텍사스주)`처럼 표기(상세 카드 하단에 원문 병기). EN은 원문 그대로.
 - **상세 카드** — 규모/깊이/유형, 위치·좌표, 상대 시각(`23분 전`) + KST + 경도 기준 현지 시각 + UTC, 출처 배지(`USGS`/`NASA EONET`/`ReliefWeb · 참조`), **`공식 원문 보기`** 링크(원문 새 창), **지진 크기 한눈에 비교 가이드**(M2.5~M7.0+ 5단계 · `+1 = ×31.6` 에너지 · 현재 지진 강조 · 기준 대비 에너지 배수).
 - **자동 새로고침 5분** + `↻` 수동 새로고침 + 부분 실패 배너/다시 시도.
 - **KO/EN/JA** — `?lang=`, 헤더 버튼, 브라우저 언어 자동 감지. EN/JA에서 한글 잔존 0자.
@@ -54,7 +59,8 @@ world-now/
 ├── index.html          앱 셸
 ├── css/app.css         다크 택티컬 UI·펄싱 마커·시트·상세 카드
 ├── js/i18n.js          KO/EN/JA 문자열
-├── js/data.js          API 주소 · 고정 참조 구역 17곳
+├── js/data.js          API 주소 · 언어별 속보 소스 체인 · 고정 참조 구역 17곳
+├── js/geo.js           지명·재해 유형 현지화 사전 (방향/국가/해역/주/도시 · EONET 유형)
 ├── js/app.js           수집·파싱·지도·렌더·i18n·시트·상세 카드
 ├── vendor/             leaflet.js / leaflet.css (1.9.4)
 ├── icons/              PWA 아이콘 8종 (tools/make_icons.py로 생성)

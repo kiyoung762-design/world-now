@@ -127,17 +127,46 @@ def run(base):
         wait_loaded(page)
         d = dbg(page)
         out['debug']['ko'] = d
-        check('real-time sources loaded (USGS day/week · NASA EONET · DW RSS)',
-              d['load'].get('usgsDay') == 'ok' and d['load'].get('usgsWeek') == 'ok' and d['load'].get('eonet') == 'ok' and d['load'].get('dw') == 'ok',
+        check('real-time sources loaded (USGS day/week · NASA EONET · world news RSS)',
+              d['load'].get('usgsDay') == 'ok' and d['load'].get('usgsWeek') == 'ok' and d['load'].get('eonet') == 'ok' and d['load'].get('news') == 'ok',
               d['load'])
         c = d['counts']
         check('USGS live earthquakes > 0', c['quake'] > 0, c['quake'])
         check('NASA EONET live natural events > 0', c['nature'] > 0, c['nature'])
         check('conflict reference zones = 17', c['crisis'] == 17, c['crisis'])
-        check('DW world headlines > 0', d['news'] > 0, d['news'])
+        check('KO world news headlines >= 8', d['news'] >= 8, d['news'])
+        check('KO news from Korean Google News feed (not English fallback)',
+              d.get('newsFeed') == 'gnews-ko' and d.get('newsFallback') is False,
+              '%s / fallback=%s' % (d.get('newsFeed'), d.get('newsFallback')))
         check('map markers == all visible items', d['markers'] == c['all'], '%s / %s' % (d['markers'], c['all']))
         title = page.title()
         check('KO title / brand', '세상은 지금' in title and page.locator('#appName').inner_text() == '세상은 지금', title)
+
+        # ── 지명·재해 유형 현지화 단위 검사 (js/geo.js) ──
+        geo = page.evaluate("""() => {
+          const G = window.WORLDNOW_GEO;
+          const P = (s, l) => G.localizePlace(s, l), E = (s, l) => G.localizeEventTitle(s, l);
+          return {
+            ko: [P('117 km SSE of Kūh Sefīd, Iran', 'ko'), P('Banda Sea', 'ko'), P('26 km SSE of Denali National Park, Alaska', 'ko'),
+                 P('southern Mid-Atlantic Ridge', 'ko'), P('southeast of Easter Island', 'ko'), P('South Sandwich Islands region', 'ko'),
+                 P('East of Hokkaido, Japan', 'ko'), P('16 km S of Nyaungdon, Burma (Myanmar)', 'ko'),
+                 E('Wildfire Marsh 2, Yuma, Arizona', 'ko'), E('Karangtang Volcano, Indonesia', 'ko'), E('Prescribed Fire TPR Texas Point RX, Jefferson, Texas', 'ko'),
+                 E('Iceberg B22K', 'ko')],
+            ja: [P('117 km SSE of Kūh Sefīd, Iran', 'ja'), P('Banda Sea', 'ja'), P('26 km SSE of Denali National Park, Alaska', 'ja'),
+                 P('East of Hokkaido, Japan', 'ja'), E('Wildfire Marsh 2, Yuma, Arizona', 'ja'), E('Karangtang Volcano, Indonesia', 'ja')],
+            en: [P('Banda Sea', 'en'), E('Wildfire Marsh 2, Yuma, Arizona', 'en')]
+          };
+        }""")
+        want_ko = ['이란 쿠흐 세피드 남남동 117km', '반다해', '알래스카주 데날리 국립공원 남남동 26km',
+                   '중대서양 해령 남부', '이스터섬 남동쪽', '사우스샌드위치 제도 지역',
+                   '일본 홋카이도 동쪽', '미얀마 냥우돈 남 16km',
+                   '산불 · Marsh 2 (애리조나주)', '카랑탕 화산 (인도네시아)', '계획 소각 · TPR Texas Point RX (텍사스주)',
+                   '빙산 · B22K']
+        check('geo KO: direction/distance/country/sea/region + EONET type localization', geo['ko'] == want_ko, geo['ko'])
+        want_ja = ['イラン・クーフ・セフィードの南南東 117km', 'バンダ海', 'アラスカ州・デナリ国立公園の南南東 26km',
+                   '日本・北海道の東', '山火事・Marsh 2（アリゾナ州）', 'カランタン火山（インドネシア）']
+        check('geo JA: direction/distance/country/sea + EONET type localization', geo['ja'] == want_ja, geo['ja'])
+        check('geo EN: original text untouched', geo['en'] == ['Banda Sea', 'Wildfire Marsh 2, Yuma, Arizona'], geo['en'])
 
         # 요약 숫자 칩 & 필터 칩 개수
         sum_txt = page.evaluate("""() => ({
@@ -213,11 +242,14 @@ def run(base):
             mgRows: d.querySelectorAll('.mg-row').length,
             mgActive: (q('.mg-row.active .mg-this') || {}).textContent || '',
             rows: d.querySelectorAll('.d-row').length,
+            orig: (q('.d-orig') || {}).textContent || '',
             text: d.innerText.slice(0, 400)
           };
         }""")
         check('earthquake detail: USGS badge + official link + mag guide', 'USGS' in ' '.join(det['pills']) and
               det['primary'].startswith('https://earthquake.usgs.gov/') and det['magGuide'] and det['mgRows'] == 5 and det['mgActive'] != '', det)
+        check('KO earthquake detail: localized Korean title + original USGS place in small print',
+              bool(re.search(r'[\uac00-\ud7a3]', det['title'])) and det['orig'].startswith('원문') and len(det['orig']) > 4, det['orig'])
         page.wait_for_timeout(900)  # fly animation
         page.locator('.mag-guide').scroll_into_view_if_needed() if page.locator('.mag-guide').count() else None
         page.wait_for_timeout(250)
@@ -257,9 +289,37 @@ def run(base):
         out['debug']['filters'] = filter_detail
         check('category filters switch map + list counts (quake/fire/storm/crisis/all)', filter_ok, {k: v['items'] for k, v in filter_detail.items()})
 
+        # ── KO 목록 현지화 UI 검사 (지진 지명) ──
+        ko_re = re.compile(r'[\uac00-\ud7a3]')
+        page.locator('.chip[data-filter="quake"]').click()
+        page.wait_for_timeout(350)
+        qview = page.evaluate("""() => ({
+          raw: (window.WorldNow.state.feeds.day || []).map(x => x.name),
+          titles: Array.from(document.querySelectorAll('#feedList .feed-item .fi-title')).map(x => x.textContent || '')
+        })""")
+        qt, qraw = qview['titles'], qview['raw']
+        ascii_bad = [t for t in qt if re.search(r'\b(of|the)\b', t) or re.search(r'\b(NNE|ENE|ESE|SSE|SSW|WSW|WNW|NNW|NNW)\b', t) or t in qraw or not ko_re.search(t)]
+        check('KO quake feed: every place string localized to Korean (0 raw English)',
+              len(qt) == c['quake'] and len(qt) > 0 and len(ascii_bad) == 0, ascii_bad[:5])
+        tokens_ok = True
+        if 'Banda Sea' in qraw:
+            tokens_ok = tokens_ok and ('반다해' in qt)
+        if any(', Iran' in r for r in qraw):
+            tokens_ok = tokens_ok and any('이란' in t for t in qt)
+        if any(', Alaska' in r for r in qraw):
+            tokens_ok = tokens_ok and any('알래스카주' in t for t in qt)
+        if any('Mid-Atlantic Ridge' in r for r in qraw):
+            tokens_ok = tokens_ok and any('중대서양 해령' in t for t in qt)
+        check('KO quake feed: live names rendered Korean (반다해/이란/알래스카주/중대서양 해령)', tokens_ok, qt[:5])
+
         # ── EONET 상세 (산불 필터 → 목록 탭) ──
         page.locator('.chip[data-filter="fire"]').click()
         page.wait_for_timeout(300)
+        fire_titles = page.evaluate("() => Array.from(document.querySelectorAll('#feedList .feed-item .fi-title')).map(x => x.textContent || '')")
+        check('KO EONET feed: event types + places localized (no raw Wildfire/Prescribed Fire)',
+              len(fire_titles) > 0 and all(ko_re.search(t) for t in fire_titles) and
+              not any(t.startswith('Wildfire') or t.startswith('Prescribed Fire') for t in fire_titles) and
+              any(('산불' in t or '계획 소각' in t or '화산' in t) for t in fire_titles), fire_titles[:4])
         page.locator('#feedList .feed-item').first.click()
         page.wait_for_function("() => document.getElementById('detail').classList.contains('open')", timeout=3000)
         page.wait_for_timeout(350)
@@ -268,10 +328,13 @@ def run(base):
           return { pills: Array.from(d.querySelectorAll('.pill')).map(x => x.textContent),
                    primary: (q('.d-actions a.primary') || {}).href || '',
                    links: Array.from(d.querySelectorAll('.d-actions a')).map(a => a.href),
-                   hasRef: !!q('.ref-box'), title: (q('h2') || {}).textContent || '' };
+                   hasRef: !!q('.ref-box'), title: (q('h2') || {}).textContent || '',
+                   orig: (q('.d-orig') || {}).textContent || '' };
         }""")
         check('NASA EONET detail: NASA badge + official source link', 'NASA EONET' in ' '.join(det2['pills']) and
               det2['primary'].startswith('http') and not det2['hasRef'], det2)
+        check('KO EONET detail: localized Korean title + original in small print',
+              bool(ko_re.search(det2['title'])) and det2['orig'].startswith('원문'), det2['orig'])
         page.locator('#detail .d-close').click()
         wait_detail_closed(page)
 
@@ -325,25 +388,41 @@ def run(base):
                    scrollable: b.scrollHeight > b.clientHeight + 20, items: b.querySelectorAll('.feed-item').length }; }""")
         check('feed sheet expands + scrollable list', (not before['open']) and after['open'] and after['top'] < before['top'] - 150 and after['scrollable'] and after['items'] == c['all'], after)
 
-        # 대표 스크린샷 3 — 펼친 실시간 피드 목록
+        # 대표 스크린샷 3 — 펼친 실시간 피드 목록 (KO)
         page.evaluate("() => { document.getElementById('feedList').scrollTop = 0; }")
         page.wait_for_timeout(500)
         shot_list = os.path.join(SHOTS, 'worldnow-list.png')
         page.screenshot(path=shot_list)
+        shot_ko_list = os.path.join(SHOTS, 'worldnow-ko-list.png')
+        page.screenshot(path=shot_ko_list)
         out['screens']['list'] = shot_list
+        out['screens']['ko_list'] = shot_ko_list
         check('screenshot worldnow-list.png', os.path.getsize(shot_list) > 20000, os.path.getsize(shot_list))
+        check('screenshot worldnow-ko-list.png', os.path.getsize(shot_ko_list) > 20000, os.path.getsize(shot_ko_list))
 
-        # 세계 속보 탭
+        # 세계 속보 탭 (KO)
         page.locator('.sheet-tab[data-tab="news"]').click()
         page.wait_for_timeout(350)
+        page.evaluate("() => { const n = document.getElementById('newsList'); n.scrollTop = 0; }")
+        page.wait_for_timeout(200)
         news = page.evaluate("""() => ({
           visible: !document.getElementById('newsList').hidden,
           items: document.querySelectorAll('#newsList .news-item').length,
           links: Array.from(document.querySelectorAll('#newsList .news-item')).map(a => a.href),
+          titles: Array.from(document.querySelectorAll('#newsList .news-item .ni-title')).map(x => x.textContent || ''),
+          badges: Array.from(document.querySelectorAll('#newsList .news-item .badge-src')).map(x => x.textContent || ''),
+          fallback: !!document.querySelector('#newsList .news-fallback'),
           count: document.getElementById('newsCount').textContent
         })""")
-        check('world news tab: DW headlines list with original links', news['visible'] and news['items'] == d['news'] and news['items'] > 0 and
-              all('dw.com' in u for u in news['links']) and news['count'] == str(d['news']), '%s items' % news['items'])
+        ko_news_bad = [t for t in news['titles'] if not ko_re.search(t) or re.search(r'^[A-Za-z0-9 ,.\'"-]+$', t)]
+        check('KO world news tab: Korean headlines (>=8) from Google 뉴스 with press badges, no English fallback',
+              news['visible'] and news['items'] == d['news'] and news['items'] >= 8 and news['count'] == str(d['news']) and
+              len(ko_news_bad) == 0 and all(u.startswith('https://news.google.com/') for u in news['links']) and
+              not news['fallback'] and len(set(news['badges'])) >= 4, '%s items · badges=%s' % (news['items'], news['badges'][:5]))
+        shot_ko_news = os.path.join(SHOTS, 'worldnow-ko-news.png')
+        page.screenshot(path=shot_ko_news)
+        out['screens']['ko_news'] = shot_ko_news
+        check('screenshot worldnow-ko-news.png', os.path.getsize(shot_ko_news) > 20000, os.path.getsize(shot_ko_news))
         page.locator('.sheet-tab[data-tab="feed"]').click()
         page.wait_for_timeout(250)
 
@@ -426,6 +505,25 @@ def run(base):
         wait_detail_closed(pen)
         en_debug = dbg(pen)
         check('EN live counts match (real data)', en_debug['counts']['quake'] > 0 and en_debug['counts']['nature'] > 0 and en_debug['load'].get('usgsDay') == 'ok', en_debug['counts'])
+        pen.locator('.chip[data-filter="all"]').click()
+        pen.wait_for_timeout(300)
+        pen.locator('.sheet-tab[data-tab="news"]').click()
+        pen.wait_for_timeout(350)
+        en_news = pen.evaluate("""() => ({
+          items: document.querySelectorAll('#newsList .news-item').length,
+          links: Array.from(document.querySelectorAll('#newsList .news-item')).map(a => a.href),
+          titles: Array.from(document.querySelectorAll('#newsList .news-item .ni-title')).map(x => x.textContent || ''),
+          fallback: !!document.querySelector('#newsList .news-fallback')
+        })""")
+        check('EN world news tab: DW English headlines (original links) · no fallback banner',
+              en_debug.get('newsFeed') == 'dw-en' and en_debug.get('newsFallback') is False and en_news['items'] >= 8 and
+              all('dw.com' in u for u in en_news['links']) and not en_news['fallback'], '%s items' % en_news['items'])
+        en_list = pen.evaluate("""() => ({
+          raw: (window.WorldNow.state.feeds.day || []).map(x => x.name),
+          titles: Array.from(document.querySelectorAll('#feedList .feed-item[data-cat="quake"] .fi-title')).map(x => x.textContent || '')
+        })""")
+        check('EN feed keeps original English place names (localization off)',
+              len(en_list['titles']) == len(en_list['raw']) and len(en_list['titles']) > 0 and all(t in en_list['raw'] for t in en_list['titles']), en_list['titles'][:3])
         pen.close()
 
         # ══════════ 3) JA 페이지 ══════════
@@ -439,14 +537,68 @@ def run(base):
         check('JA brand / html lang', pja.locator('#appName').inner_text() == '世界のいま' and pja.evaluate("() => document.documentElement.lang") == 'ja' and '世界のいま' in pja.title(), pja.title())
         ja_labels = pja.evaluate("() => Array.from(document.querySelectorAll('.chip')).map(x => x.innerText.trim())")
         check('JA filter labels translated', any('地震' in x for x in ja_labels) and any('紛争' in x for x in ja_labels), ja_labels)
+        ja_re = re.compile(r'[\u3040-\u30ff\u4e00-\u9faf]')
+        ja_debug = dbg(pja)
+        check('JA world news headlines >= 8 from Google ニュース (not English fallback)',
+              ja_debug.get('newsFeed') == 'gnews-ja' and ja_debug.get('newsFallback') is False and ja_debug['news'] >= 8,
+              '%s / fallback=%s / %s' % (ja_debug.get('newsFeed'), ja_debug.get('newsFallback'), ja_debug['news']))
+        ja_q = pja.evaluate("""() => ({
+          raw: (window.WorldNow.state.feeds.day || []).map(x => x.name),
+          titles: Array.from(document.querySelectorAll('#feedList .feed-item .fi-title')).map(x => x.textContent || '')
+        })""")
+        ja_bad = [t for t in ja_q['titles'] if re.search(r'\b(of|the)\b', t) or re.search(r'\b(NNE|ENE|ESE|SSE|SSW|WSW|WNW|NNW)\b', t) or t in ja_q['raw'] or not ja_re.search(t)]
+        check('JA quake feed: place strings localized to Japanese (0 raw English)',
+              len(ja_q['titles']) > 0 and len(ja_bad) == 0, ja_bad[:5])
+        pja.locator('.sheet-tab[data-tab="news"]').click()
+        pja.wait_for_timeout(350)
+        ja_news = pja.evaluate("""() => ({
+          items: document.querySelectorAll('#newsList .news-item').length,
+          links: Array.from(document.querySelectorAll('#newsList .news-item')).map(a => a.href),
+          titles: Array.from(document.querySelectorAll('#newsList .news-item .ni-title')).map(x => x.textContent || ''),
+          fallback: !!document.querySelector('#newsList .news-fallback')
+        })""")
+        ja_news_bad = [t for t in ja_news['titles'] if not ja_re.search(t)]
+        check('JA world news tab: Japanese headlines (>=8) from Google ニュース, no fallback banner',
+              ja_news['items'] >= 8 and len(ja_news_bad) == 0 and all(u.startswith('https://news.google.com/') for u in ja_news['links']) and not ja_news['fallback'],
+              '%s items' % ja_news['items'])
+        pja.locator('.sheet-tab[data-tab="feed"]').click()
+        pja.wait_for_timeout(200)
         pja.locator('#feedList .feed-item').first.click()
         pja.wait_for_function("() => document.getElementById('detail').classList.contains('open')", timeout=3000)
         pja.wait_for_timeout(400)
         h_ja_detail = pja.evaluate(HANGUL_JS)
         check('JA detail card: 0 Hangul', len(h_ja_detail) == 0, h_ja_detail[:5])
+        ja_det = pja.evaluate("""() => {
+          const d = document.getElementById('detail');
+          return { title: (d.querySelector('h2') || {}).textContent || '', orig: (d.querySelector('.d-orig') || {}).textContent || '' };
+        }""")
+        check('JA detail card: Japanese title + 原文 small print', bool(ja_re.search(ja_det['title'])) and ja_det['orig'].startswith('原文'), ja_det)
         pja.locator('#detail .d-close').click()
         wait_detail_closed(pja)
         pja.close()
+
+        # ══════════ 3.5) 속보 소스 실패 시 DW 영문 폴백 + 정직 배지 ══════════
+        pfb = ctx.new_page()
+        attach(pfb, 'FALLBACK')
+        pfb.route('**/api.rss2json.com/**', lambda route: route.fulfill(status=200, content_type='application/json', body='{"status":"error","items":[]}'))
+        pfb.goto(with_lang(base, 'ko'), wait_until='domcontentloaded')
+        wait_loaded(pfb)
+        fb = dbg(pfb)
+        pfb.locator('#sheetToggle').click()
+        pfb.wait_for_timeout(400)
+        pfb.locator('.sheet-tab[data-tab="news"]').click()
+        pfb.wait_for_timeout(350)
+        fb_ui = pfb.evaluate("""() => ({
+          badge: (document.querySelector('#newsList .news-fallback b') || {}).textContent || '',
+          text: (document.querySelector('#newsList .news-fallback') || {}).textContent || '',
+          items: document.querySelectorAll('#newsList .news-item').length,
+          links: Array.from(document.querySelectorAll('#newsList .news-item')).map(a => a.href).slice(0, 3)
+        })""")
+        check('news fallback: when KO/JA sources fail, DW English loads with honest badge',
+              fb.get('newsFallback') is True and fb.get('newsFeed') == 'dw-en' and fb['load'].get('news') == 'ok' and
+              fb_ui['items'] > 0 and fb_ui['badge'] == '일시적 영문 원문 표시' and 'DW 영문 RSS' in fb_ui['text'] and
+              all('dw.com' in u for u in fb_ui['links']), fb_ui)
+        pfb.close()
 
         # ══════════ 4) 헤더 언어 버튼 실시간 전환 (KO→EN→JA→KO) ══════════
         pl = ctx.new_page()

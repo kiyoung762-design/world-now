@@ -1,11 +1,13 @@
 /* 세상은 지금 — 실시간 세계 지도 앱
- * 지진: USGS · 자연재해: NASA EONET · 국제 속보: DW World RSS · 분쟁: 고정 참조 구역(ReliefWeb 링크)
+ * 지진: USGS · 자연재해: NASA EONET · 국제 속보: 언어별 세계 뉴스 RSS (KO/JA Google 뉴스 · EN DW) · 분쟁: 고정 참조 구역(ReliefWeb 링크)
+ * 지명·재해 유형 현지화: js/geo.js (window.WORLDNOW_GEO)
  */
 (function () {
   'use strict';
 
   var D = window.WORLDNOW_DATA;
   var I18N = window.WORLDNOW_I18N;
+  var G = window.WORLDNOW_GEO || null;
 
   var S = {
     lang: 'ko',
@@ -16,7 +18,9 @@
     feeds: { day: null, week: null },
     eonet: [],
     news: [],
-    load: { usgsDay: null, usgsWeek: null, eonet: null, dw: null }, // null | 'ok' | 'err'
+    newsFallback: false,
+    newsFeedId: null,
+    load: { usgsDay: null, usgsWeek: null, eonet: null, news: null }, // null | 'ok' | 'err'
     loading: false,
     hasLoaded: false,
     lastUpdated: null,
@@ -38,6 +42,18 @@
   }
   function safeUrl(u) {
     return (typeof u === 'string' && /^https?:\/\//i.test(u)) ? u : '';
+  }
+  function stripHtml(s) {
+    return String(s == null ? '' : s).replace(/<[^>]*>/g, ' ').replace(/&nbsp;/g, ' ')
+      .replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'")
+      .replace(/\s+/g, ' ').trim();
+  }
+  /* 지명·재해 유형 현지화 (EN은 원문 유지) */
+  function placeName(item) {
+    return (G && S.lang !== 'en') ? G.localizePlace(item.name, S.lang) : item.name;
+  }
+  function eventTitle(item) {
+    return (G && S.lang !== 'en') ? G.localizeEventTitle(item.title, S.lang) : item.title;
   }
   function hostOf(u) {
     try { return new URL(u).hostname.replace(/^www\./, ''); } catch (e) { return ''; }
@@ -194,7 +210,8 @@
     return out;
   }
 
-  function parseDW(text) {
+  /* RSS XML (DW 등) → 공통 뉴스 항목 */
+  function parseRSS(text, feed) {
     var doc = new DOMParser().parseFromString(text, 'text/xml');
     if (doc.getElementsByTagName('parsererror').length) throw new Error('bad rss');
     var nodes = Array.prototype.slice.call(doc.getElementsByTagName('item'));
@@ -207,19 +224,90 @@
     var out = [];
     nodes.forEach(function (it) {
       var link = safeUrl(pick(it, 'link'));
-      var title = pick(it, 'title');
+      var title = stripHtml(pick(it, 'title'));
       if (!link || !title) return;
-      var dateStr = pick(it, 'date') || pick(it, 'pubDate');
-      var ts = Date.parse(dateStr);
+      var ts = Date.parse(pick(it, 'date') || pick(it, 'pubDate'));
       out.push({
-        uid: 'dw-' + link,
+        uid: 'news-' + link,
         title: title,
-        desc: pick(it, 'description'),
+        desc: stripHtml(pick(it, 'description')).slice(0, 180),
         link: link,
+        source: (feed && feed.source) || 'DW',
+        via: (feed && feed.via) || 'DW',
+        host: hostOf(link),
         time: isFinite(ts) ? ts : Date.now()
       });
     });
     return out.slice(0, 14);
+  }
+
+  /* rss2json JSON(Google 뉴스 KO/JA, BBC 코리아 등) → 공통 뉴스 항목 */
+  function parseRss2Json(json, feed) {
+    if (!json || json.status !== 'ok' || !Array.isArray(json.items)) throw new Error('bad rss2json');
+    var isGoogle = feed && /gnews/.test(feed.id || '');
+    var out = [];
+    json.items.forEach(function (it) {
+      if (!it) return;
+      var link = safeUrl(it.link);
+      var title = stripHtml(it.title);
+      if (!link || !title) return;
+      var source = (feed && feed.source) || '';
+      if (isGoogle) {
+        /* Google 뉴스 제목은 "헤드라인 - 언론사" → 언론사를 배지로 분리 */
+        var sep = title.lastIndexOf(' - ');
+        if (sep > 4) {
+          var press = title.slice(sep + 3).trim();
+          if (press) { source = press; title = title.slice(0, sep).trim(); }
+        }
+      }
+      var desc = isGoogle ? '' : stripHtml(it.description).slice(0, 180);
+      var ts = Date.parse(String(it.pubDate || '').replace(' ', 'T') + 'Z');
+      out.push({
+        uid: 'news-' + (it.guid || link),
+        title: title,
+        desc: desc,
+        link: link,
+        source: source || (feed && feed.via) || '',
+        via: (feed && feed.via) || '',
+        host: hostOf(link),
+        time: isFinite(ts) ? ts : Date.now()
+      });
+    });
+    return out.slice(0, 14);
+  }
+
+  /* 언어별 속보 체인: KO/JA 실제 한국어·일본어 RSS → 실패 시 DW 영문(폴백 배지) */
+  function loadNews() {
+    var chain = (D.newsFeeds && D.newsFeeds[S.lang]) || [];
+    var i = 0;
+    function fallbackDW(reason) {
+      var dw = D.newsFeeds && D.newsFeeds.en && D.newsFeeds.en[0];
+      if (!dw) return Promise.reject(reason || new Error('no news feed'));
+      return fetchWithTimeout(dw.url, 'text', 16000).then(function (txt) {
+        var arr = parseRSS(txt, dw);
+        if (!arr.length) throw new Error('empty dw');
+        S.news = arr;
+        S.newsFallback = true;
+        S.newsFeedId = dw.id;
+        S.load.news = 'ok';
+      });
+    }
+    function next(lastErr) {
+      if (i >= chain.length) return fallbackDW(lastErr);
+      var feed = chain[i++];
+      return fetchWithTimeout(feed.url, feed.kind === 'rss' ? 'text' : 'json', 16000).then(function (data) {
+        var arr = feed.kind === 'rss' ? parseRSS(data, feed) : parseRss2Json(data, feed);
+        if (!arr.length) throw new Error('empty news feed');
+        S.news = arr;
+        S.newsFallback = false;
+        S.newsFeedId = feed.id;
+        S.load.news = 'ok';
+      }).catch(function (e) {
+        console.warn('[world-now] news feed failed:', feed.id, e);
+        return next(e);
+      });
+    }
+    return next();
   }
 
   function refItems() {
@@ -395,7 +483,7 @@
         '<span class="mk-ring"></span><span class="mk-ring mk-ring2"></span>' +
         '<span class="mk-core">' + sp.glyph + '</span></div>';
       var icon = L.divIcon({ className: 'wn-marker', html: html, iconSize: [sp.size, sp.size], iconAnchor: [sp.size / 2, sp.size / 2] });
-      var title = item.cat === 'quake' ? ('M' + (item.mag != null ? item.mag.toFixed(1) : '–') + ' · ' + item.name) : (item.name || item.title || '');
+      var title = item.cat === 'quake' ? ('M' + (item.mag != null ? item.mag.toFixed(1) : '–') + ' · ' + placeName(item)) : (item.cat === 'crisis' ? item.name : eventTitle(item));
       var m = L.marker([item.lat, item.lng], {
         icon: icon, keyboard: false, title: title,
         zIndexOffset: item.cat === 'crisis' ? 200 : (item.cat === 'quake' && item.mag >= 5 ? 500 : 0)
@@ -420,7 +508,7 @@
     if (item.cat === 'quake') {
       cls = item.mag >= 5 ? 'cat-quake-strong' : 'cat-quake-light';
       ico = '<span class="fi-dot" aria-hidden="true"></span>';
-      title = esc(item.name);
+      title = esc(placeName(item));
       var parts = [t('dQuake')];
       if (item.mag != null) parts.push(t('dMag') + ' ' + item.mag.toFixed(1));
       if (isFinite(item.depth)) parts.push(t('dDepth') + ' ' + Math.round(item.depth) + ' ' + t('dDepthUnit'));
@@ -430,7 +518,7 @@
     } else if (item.cat === 'fire' || item.cat === 'storm') {
       cls = 'cat-' + item.cat;
       ico = '<span class="fi-emoji" aria-hidden="true">' + (item.cat === 'fire' ? '🔥' : '🌀') + '</span>';
-      title = esc(item.title);
+      title = esc(eventTitle(item));
       var bits = [catLabel(item), t('dOngoing')];
       var mg = fmtMagnitude(item);
       if (mg) bits.push(mg);
@@ -464,17 +552,25 @@
 
   function renderNews() {
     el.newsCount.textContent = S.news.length;
+    var fb = '';
+    if (S.newsFallback) {
+      fb = '<div class="news-fallback"><b>' + esc(t('fallbackBadge')) + '</b>' +
+        (t('fallbackNote') ? ' · ' + esc(t('fallbackNote')) : '') + '</div>';
+    }
     if (!S.news.length) {
       el.newsList.innerHTML = '<div class="sheet-empty">' + esc(t('sheetEmptyNews')) + '</div>' +
         '<div class="sheet-note">' + esc(t('sheetNewsNote')) + '</div>';
       return;
     }
-    var html = '';
+    var html = fb;
     S.news.forEach(function (n) {
+      var badge = n.source || 'DW';
+      var via = n.via && n.via !== n.source ? n.via : (n.host || '');
       html += '<a class="news-item" href="' + esc(n.link) + '" target="_blank" rel="noopener">' +
         '<div class="ni-title">' + esc(n.title) + '</div>' +
         (n.desc ? '<div class="ni-desc">' + esc(n.desc) + '</div>' : '') +
-        '<div class="ni-meta"><span class="badge-src">DW</span><span>' + esc(hostOf(n.link)) + '</span>' +
+        '<div class="ni-meta"><span class="badge-src">' + esc(badge) + '</span>' +
+        (via ? '<span>' + esc(via) + '</span>' : '') +
         '<time data-ts="' + n.time + '">' + esc(relTime(n.time)) + '</time></div></a>';
     });
     el.newsList.innerHTML = html + '<div class="sheet-note">' + esc(t('sheetNewsNote')) + '</div>';
@@ -542,15 +638,20 @@
     var cvar = catVar(item);
     var cat = catLabel(item);
     var src = sourceBadge(item);
-    var stats = '', rows = '', extra = '', actions = '', note = '';
-    var title = item.cat === 'quake' ? item.name : (item.cat === 'crisis' ? item.name : item.title);
+    var stats = '', rows = '', extra = '', actions = '', note = '', orig = '';
+    var title = item.cat === 'quake' ? placeName(item) : (item.cat === 'crisis' ? item.name : eventTitle(item));
+    if (item.cat === 'quake' && S.lang !== 'en' && title !== item.name) {
+      orig = '<p class="d-orig"><b>' + esc(L.dOrigLabel) + '</b> ' + esc(item.name) + '</p>';
+    } else if ((item.cat === 'fire' || item.cat === 'storm') && S.lang !== 'en' && title !== item.title) {
+      orig = '<p class="d-orig"><b>' + esc(L.dOrigLabel) + '</b> ' + esc(item.title) + '</p>';
+    }
 
     if (item.cat === 'quake') {
       var magTxt = item.mag != null ? 'M ' + item.mag.toFixed(1) : 'M –';
       stats += '<div class="d-stat quake-mag"><span class="k">' + esc(L.dMag) + '</span><span class="v">' + esc(magTxt) + '</span></div>';
       stats += '<div class="d-stat"><span class="k">' + esc(L.dDepth) + '</span><span class="v">' +
         esc(isFinite(item.depth) ? Math.round(item.depth) + ' ' + L.dDepthUnit : '–') + '</span></div>';
-      rows += rowHTML(L.dLocation, esc(item.name) + '<span class="sub">' +
+      rows += rowHTML(L.dLocation, esc(placeName(item)) + '<span class="sub">' +
         esc(Number(item.lat).toFixed(3)) + ', ' + esc(Number(item.lng).toFixed(3)) + '</span>');
       rows += timeRowsHTML(item, L.dTime);
       if (item.mag != null) extra += magGuideHTML(item.mag);
@@ -574,7 +675,7 @@
         stats += '<div class="d-stat"><span class="k">' + esc(L.dSource) + '</span><span class="v">' + esc(L.dOngoing) + '</span></div>';
       }
       stats += '<div class="d-stat"><span class="k">' + esc(L.dEventTime) + '</span><span class="v"><time data-ts="' + item.time + '">' + esc(relTime(item.time)) + '</time></span></div>';
-      rows += rowHTML(L.dLocation, esc(item.title) + '<span class="sub">' +
+      rows += rowHTML(L.dLocation, esc(eventTitle(item)) + '<span class="sub">' +
         esc(Number(item.lat).toFixed(3)) + ', ' + esc(Number(item.lng).toFixed(3)) + '</span>');
       rows += timeRowsHTML(item, L.dEventTime);
       actions += linkHTML('primary', item.url, L.dOfficial, hostOf(item.url));
@@ -602,6 +703,7 @@
         '<div class="d-info">' + rows + '</div>' +
         (extra.indexOf('ref-box') === 0 ? '' : extra) +
         '<div class="d-actions">' + actions + '</div>' +
+        orig +
         '<p class="d-note">' + esc(note) + '</p>' +
       '</div>';
   }
@@ -745,7 +847,7 @@
     if (S.load.usgsDay === 'err') errs.push('USGS(24h)');
     if (S.load.usgsWeek === 'err') errs.push('USGS(7d)');
     if (S.load.eonet === 'err') errs.push('NASA EONET');
-    if (S.load.dw === 'err') errs.push('DW');
+    if (S.load.news === 'err') errs.push(S.lang === 'ko' ? '뉴스' : (S.lang === 'ja' ? 'ニュース' : 'News'));
     if (!errs.length) { el.mapMsg.hidden = true; return; }
     var all = errs.length === 4;
     el.mapMsgText.textContent = (all ? t('errorAll') : t('errorPartial')) + (all ? '' : ' — ' + errs.join(', '));
@@ -785,9 +887,7 @@
         S.eonet = parseEONET(j); S.load.eonet = 'ok';
       }).catch(function (e) { S.load.eonet = 'err'; console.warn('[world-now] EONET failed', e); }),
 
-      fetchWithTimeout(D.dwWorld, 'text').then(function (txt) {
-        S.news = parseDW(txt); S.load.dw = 'ok';
-      }).catch(function (e) { S.load.dw = 'err'; console.warn('[world-now] DW RSS failed', e); })
+      loadNews().catch(function (e) { S.load.news = 'err'; console.warn('[world-now] news failed', e); })
     ];
 
     return Promise.all(jobs).then(function () {
@@ -797,7 +897,7 @@
       if (!Array.isArray(S.news)) S.news = [];
       S.loading = false;
       S.hasLoaded = true;
-      if (S.load.usgsDay === 'ok' || S.load.usgsWeek === 'ok' || S.load.eonet === 'ok' || S.load.dw === 'ok') {
+      if (S.load.usgsDay === 'ok' || S.load.usgsWeek === 'ok' || S.load.eonet === 'ok' || S.load.news === 'ok') {
         S.lastUpdated = Date.now();
       }
       setLoadingUI(false);
@@ -946,7 +1046,7 @@
         lang: S.lang, period: S.period, filter: S.filter, tab: S.tab,
         loading: S.loading, loaded: S.hasLoaded, lastUpdated: S.lastUpdated,
         counts: counts(), markers: Object.keys(S.markers).length,
-        news: S.news.length, load: Object.assign({}, S.load),
+        news: S.news.length, newsFeed: S.newsFeedId, newsFallback: S.newsFallback, load: Object.assign({}, S.load),
         detailOpen: !!S.selectedUid,
         center: map ? [Math.round(map.getCenter().lat * 100) / 100, Math.round(map.getCenter().lng * 100) / 100] : null,
         zoom: map ? map.getZoom() : null

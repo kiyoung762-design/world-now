@@ -358,6 +358,8 @@ button{font-family:inherit;color:inherit}
 .badge-src{font-size:8.5px;font-weight:800;color:#9fd8ff;background:rgba(51,198,255,.12);border:1px solid rgba(51,198,255,.28);border-radius:4px;padding:1px 5px;line-height:1.4}
 .sheet-note{font-size:9.5px;color:var(--dim);line-height:1.55;padding:9px 6px 2px}
 .sheet-empty{padding:26px 10px;text-align:center;font-size:12px;color:var(--sub)}
+.news-fallback{margin:2px 0 8px;padding:8px 9px;border:1px solid rgba(245,197,66,.4);background:rgba(245,197,66,.09);border-radius:8px;font-size:10px;line-height:1.5;color:#f3d98a}
+.news-fallback b{font-size:9.5px;font-weight:800;letter-spacing:.02em;color:#ffdf7e}
 
 /* ───────── 상세 카드 ───────── */
 .detail-backdrop{
@@ -447,6 +449,8 @@ button{font-family:inherit;color:inherit}
 .mg-ratio{font-size:10.5px;font-weight:700;color:#ffc27a;margin-top:3px;line-height:1.4}
 
 .d-note{font-size:9.5px;color:var(--dim);line-height:1.5;margin-top:9px}
+.d-orig{font-size:9.5px;color:var(--dim);line-height:1.5;margin-top:8px;word-break:break-word}
+.d-orig b{font-weight:800;color:var(--sub);margin-right:4px}
 .d-actions{display:flex;flex-direction:column;gap:6px;margin-top:11px}
 .d-actions a{
   display:flex;align-items:center;justify-content:space-between;gap:8px;text-decoration:none;
