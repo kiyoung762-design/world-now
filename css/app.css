@@ -202,7 +202,7 @@ button{font-family:inherit;color:inherit}
   border:1px solid var(--line2);color:var(--txt);
   font-size:11px;font-weight:800;box-shadow:var(--shadow);line-height:1;
 }
-.korea-btn span{font-size:15px;line-height:1}
+.korea-btn .kr-flag{display:block;border-radius:2px;box-shadow:0 0 0 1px rgba(255,255,255,.3)}
 .korea-btn:active{transform:scale(.95)}
 
 .map-loading{

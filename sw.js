@@ -1,10 +1,10 @@
 /* 세상은 지금 서비스 워커 — 앱 껍데기만 캐시한다.
    지진·자연재해·속보 데이터와 지도 타일은 항상 네트워크에서 새로 받는다(실시간). */
-const CACHE = 'worldnow-shell-v1';
+const CACHE = 'worldnow-shell-v2';
 const FILES = [
   './',
   './index.html',
-  './css/app.css?v=1',
+  './css/app.css?v=2',
   './js/i18n.js',
   './js/data.js',
   './js/app.js?v=1',
