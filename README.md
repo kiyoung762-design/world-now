@@ -1,0 +1,77 @@
+# 🌍 세상은 지금 (World Now / 世界のいま) — 글로벌 실시간 지도
+
+**지진·산불·화산·태풍·홍수·분쟁 — 지금 세상에서 벌어지는 일을 세계 지도 한 장에서 보여주는 무료 라이브 지도 앱.**
+
+- 앱: **https://kiyoung762-design.github.io/world-now/**
+- 허브: [기영 허브](https://kiyoung762-design.github.io/) **35번째 앱** (생활 섹션)
+- 언어: `KO` / `EN` / `JA` (`?lang=ko|en|ja`, 헤더 전환 버튼)
+- **100% 무료 · 가입 0 · 광고 0 · 서버비 0 · API 키 0** · PWA
+
+---
+
+## 실시간 데이터 (2026-12-21 실제 연동 확인)
+
+| 레이어 | 출처 | 엔드포인트 | 상태 |
+|---|---|---|---|
+| 🟠 **지진** (오늘) | USGS Earthquake Feed | `https://earthquake.usgs.gov/earthquakes/feed/v1.0/summary/2.5_day.geojson` | ✅ CORS `*` · 실제 M2.5+ 45건 |
+| 🟠 **지진** (7일) | USGS Earthquake Feed | `https://earthquake.usgs.gov/earthquakes/feed/v1.0/summary/4.5_week.geojson` | ✅ CORS `*` · 실제 M4.5+ 109건 |
+| 🔥🌀 **자연재해** | NASA EONET v3 | `https://eonet.gsfc.nasa.gov/api/v3/events?status=open&limit=60` | ✅ CORS `*` · open 60건 (산불·화산·태풍·해빙 등) |
+| 🌐 **국제 속보** | Deutsche Welle World RSS | `https://rss.dw.com/rdf/rss-en-world` | ✅ CORS `*` · 헤드라인 12건 (영문 원문) |
+| 🔴 **분쟁·위기 (고정 참조)** | ReliefWeb(UN OCHA) 국가 페이지 링크 + 위키백과 개요 | 17개 구역 · 기준일 `2026-12-21` | ⚠️ **고정 참조 구역** — 실시간 센서 데이터 아님 |
+
+### 연동하지 않은(또는 대체한) 소스와 이유
+
+- **CartoDB Dark Matter 타일** — `basemaps.cartocdn.com/dark_all`이 2026-12-21 현재 **`API KEY REQUIRED`** 플레이스홀더 PNG를 반환해 사용 불가 → **Esri World Dark Gray Canvas(Base+Reference)** 타일로 대체 (키 없음 · CORS `*` · 다크 지도).
+- **ReliefWeb API** — v1(`api.reliefweb.int/v1/disasters`)은 **HTTP 410 Decommissioned**, v2는 `appname` 승인이 필요해 `worldnow` 등 임의 값은 **HTTP 403** → API 대신 **ReliefWeb 국가별 공식 뉴스 페이지 링크**를 고정 참조 구역에 연결.
+- **GDELT GEO/DOC API** — GEO 경로 **HTTP 404**, DOC API **HTTP 429**(요청 제한 응답 지속) → 제외.
+- **UCDP GED API** — **HTTP 401** (액세스 토큰 필요) → 제외.
+- **Yonhap 등 국내 RSS** — CORS 헤더 없음 → 브라우저에서 직접 호출 불가로 제외.
+
+> ⚠️ **분쟁·위기 레이어 안내**: 지도 위 빨간 다이아몬드(`!`)는 실시간 센서 데이터가 아니라 **주요 진행 중 분쟁 지역을 안내하는 고정 참조 구역**입니다. 카드에 `고정 참조` 배지·기준일·안내문이 표시되고, `ReliefWeb 최신 소식`·`위키백과 개요`·`진행 중인 분쟁 최신 목록` 링크로 연결됩니다.
+
+---
+
+## 기능
+
+- **다크 뉴스룸 세계 지도** — Leaflet 1.9.4(로컬 벤더링) + Esri Dark Gray Canvas, 이동/줌/한국 위치 복귀(🇰🇷) 버튼.
+- **카테고리별 펄싱 마커** — 크기는 지진 규모에 비례.
+  - 🟠 지진 M5.0+ (크림슨 강펄스) / M2.5–4.9 (앰버)
+  - 🔥 산불·화산 (오렌지-레드) · 🌀 태풍·홍수 (시안-블루) — NASA EONET
+  - 🔴 분쟁·위기 (레드 점선 펄스 · 다이아몬드 · `!`) — **고정 참조**
+- **상단 요약 숫자 칩** — `지진 N건 · 자연재해 N건 · 위기·분쟁 N건(참조)`, 탭하면 해당 필터로 전환.
+- **카테고리 필터** — 전체 / 지진 / 산불·화산 / 태풍·홍수 / 분쟁·위기 (각 개수 표시).
+- **기간 전환** — `오늘`(USGS 2.5_day) / `7일`(USGS 4.5_week). 자연재해는 NASA EONET `status=open` 진행 중 이벤트 기준.
+- **실시간 피드 시트** — 하단 드래그/토글 시트. 최신순 목록, 탭하면 상세 카드. `🌐 세계 속보` 탭에서 DW World 헤드라인(영문 원문) 확인.
+- **상세 카드** — 규모/깊이/유형, 위치·좌표, 상대 시각(`23분 전`) + KST + 경도 기준 현지 시각 + UTC, 출처 배지(`USGS`/`NASA EONET`/`ReliefWeb · 참조`), **`공식 원문 보기`** 링크(원문 새 창), **지진 크기 한눈에 비교 가이드**(M2.5~M7.0+ 5단계 · `+1 = ×31.6` 에너지 · 현재 지진 강조 · 기준 대비 에너지 배수).
+- **자동 새로고침 5분** + `↻` 수동 새로고침 + 부분 실패 배너/다시 시도.
+- **KO/EN/JA** — `?lang=`, 헤더 버튼, 브라우저 언어 자동 감지. EN/JA에서 한글 잔존 0자.
+- **PWA** — `manifest.json`, `sw.js`(앱 껍데기만 캐시, 데이터·타일은 항상 네트워크), 아이콘 8종(오리지널 지구본+펄스 마크).
+
+## 폴더 구조
+
+```
+world-now/
+├── index.html          앱 셸
+├── css/app.css         다크 택티컬 UI·펄싱 마커·시트·상세 카드
+├── js/i18n.js          KO/EN/JA 문자열
+├── js/data.js          API 주소 · 고정 참조 구역 17곳
+├── js/app.js           수집·파싱·지도·렌더·i18n·시트·상세 카드
+├── vendor/             leaflet.js / leaflet.css (1.9.4)
+├── icons/              PWA 아이콘 8종 (tools/make_icons.py로 생성)
+├── manifest.json · sw.js
+└── tools/              make_icons.py · verify.py (Playwright 검증)
+```
+
+## 로컬 실행
+
+```bash
+cd world-now && python3 -m http.server 8000
+# http://127.0.0.1:8000/?lang=ko
+```
+
+## 검증
+
+```bash
+LD_LIBRARY_PATH=$PWD/.sysroot/root/usr/lib/x86_64-linux-gnu python3 world-now/tools/verify.py
+LD_LIBRARY_PATH=$PWD/.sysroot/root/usr/lib/x86_64-linux-gnu python3 world-now/tools/verify.py https://kiyoung762-design.github.io/world-now/
+```

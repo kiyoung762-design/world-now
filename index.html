@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>세상은 지금 — 실시간 지진·재해·위기 지도</title>
+<meta name="description" content="USGS 실시간 지진, NASA EONET 산불·화산·태풍·홍수, 그리고 진행 중인 분쟁 고정 참조 구역을 세계 지도로. 무료 · 가입 0 · 광고 0.">
+<meta name="theme-color" content="#05080e">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="세상은 지금">
+<meta property="og:title" content="세상은 지금 — 실시간 지진·재해·위기 지도">
+<meta property="og:description" content="지진 · 산불 · 태풍 · 분쟁 — 지금 세상에서 벌어지는 일을 세계 지도에서 한눈에.">
+<meta property="og:type" content="website">
+<link rel="manifest" href="./manifest.json">
+<link rel="icon" type="image/png" sizes="32x32" href="./icons/favicon-32.png">
+<link rel="icon" type="image/png" sizes="16x16" href="./icons/icon-16.png">
+<link rel="apple-touch-icon" href="./icons/apple-touch-icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
+<link rel="stylesheet" href="./vendor/leaflet.css">
+<link rel="stylesheet" href="./css/app.css?v=1">
+</head>
+<body>
+<div id="app">
+
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-logo" aria-hidden="true">
+        <svg viewBox="0 0 64 64" width="34" height="34" fill="none">
+          <circle cx="32" cy="32" r="25" stroke="#38bdf8" stroke-opacity=".55" stroke-width="2.5"/>
+          <ellipse cx="32" cy="32" rx="11.5" ry="25" stroke="#38bdf8" stroke-opacity=".4" stroke-width="2"/>
+          <path d="M7 32h50M11.5 19h41M11.5 45h41" stroke="#38bdf8" stroke-opacity=".32" stroke-width="2"/>
+          <circle cx="32" cy="32" r="11" stroke="#ff7a1a" stroke-opacity=".55" stroke-width="2"/>
+          <circle cx="32" cy="32" r="5.2" fill="#ff7a1a"/>
+        </svg>
+      </div>
+      <div class="brand-text">
+        <h1 id="appName" data-i18n="brand">세상은 지금</h1>
+        <p id="tagline" data-i18n="tagline">지진·산불·태풍·분쟁, 지금 세계 지도</p>
+      </div>
+    </div>
+    <div class="top-actions">
+      <div class="lang-switch" role="group" data-i18n-aria="langAria" aria-label="언어 선택">
+        <button type="button" data-lang="ko" class="active">KO</button>
+        <button type="button" data-lang="en">EN</button>
+        <button type="button" data-lang="ja">JA</button>
+      </div>
+      <button type="button" id="refreshBtn" class="icon-btn" data-i18n-aria="refreshAria" aria-label="새로고침">
+        <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.3 6.3"/><path d="M20 4v7h-7"/></svg>
+      </button>
+    </div>
+  </header>
+
+  <section class="summary" aria-live="polite">
+    <button type="button" class="stat stat-quake" data-filter="quake">
+      <span class="stat-top"><i class="dot dot-quake"></i><span data-i18n="statQuake">지진</span></span>
+      <span class="stat-num"><b id="cntQuake">–</b><small data-i18n="countUnit">건</small></span>
+    </button>
+    <button type="button" class="stat stat-nature" data-filter="fire">
+      <span class="stat-top"><i class="dot dot-nature"></i><span data-i18n="statNature">자연재해</span></span>
+      <span class="stat-num"><b id="cntNature">–</b><small data-i18n="countUnit">건</small></span>
+    </button>
+    <button type="button" class="stat stat-crisis" data-filter="crisis">
+      <span class="stat-top"><i class="dot dot-crisis"></i><span data-i18n="statCrisis">위기·분쟁</span><span class="mini-ref" data-i18n="refShort">참조</span></span>
+      <span class="stat-num"><b id="cntCrisis">–</b><small data-i18n="countUnit">건</small></span>
+    </button>
+  </section>
+
+  <div class="controls">
+    <div class="chips" role="tablist" id="filterChips">
+      <button type="button" class="chip active" data-filter="all"><i class="dot dot-all"></i><span data-i18n="fAll">전체</span><em data-cnt="all">0</em></button>
+      <button type="button" class="chip chip-quake" data-filter="quake"><i class="dot dot-quake"></i><span data-i18n="fQuake">지진</span><em data-cnt="quake">0</em></button>
+      <button type="button" class="chip chip-fire" data-filter="fire"><i class="dot dot-fire"></i><span data-i18n="fFire">산불·화산</span><em data-cnt="fire">0</em></button>
+      <button type="button" class="chip chip-storm" data-filter="storm"><i class="dot dot-storm"></i><span data-i18n="fStorm">태풍·홍수</span><em data-cnt="storm">0</em></button>
+      <button type="button" class="chip chip-crisis" data-filter="crisis"><i class="dot dot-crisis"></i><span data-i18n="fCrisis">분쟁·위기</span><em data-cnt="crisis">0</em></button>
+    </div>
+    <div class="toolbar">
+      <div class="seg" id="periodSeg" role="group">
+        <button type="button" data-period="day" class="active" data-i18n="pDay">오늘</button>
+        <button type="button" data-period="week" data-i18n="pWeek">7일</button>
+      </div>
+      <span class="live-pill"><i class="pulse-dot"></i><span data-i18n="live">LIVE</span></span>
+      <span class="updated" id="updatedText">—</span>
+    </div>
+  </div>
+
+  <div class="map-wrap" id="mapWrap">
+    <div id="map" role="region" data-i18n-aria="mapAria" aria-label="세계 실시간 지도"></div>
+    <div class="legend" id="legend" aria-hidden="true">
+      <div><i class="lg lg-quake-strong"></i><span data-i18n="legendQuakeStrong">지진 M5.0+</span></div>
+      <div><i class="lg lg-quake-light"></i><span data-i18n="legendQuakeLight">지진 M2.5–4.9</span></div>
+      <div><i class="lg lg-fire"></i><span data-i18n="legendFire">산불·화산</span></div>
+      <div><i class="lg lg-storm"></i><span data-i18n="legendStorm">태풍·홍수</span></div>
+      <div><i class="lg lg-crisis"></i><span data-i18n="legendCrisis">분쟁·위기 (참조)</span></div>
+    </div>
+    <button type="button" class="korea-btn" id="koreaBtn" data-i18n-aria="koreaBtn" aria-label="한국 위치로 이동"><span aria-hidden="true">🇰🇷</span></button>
+    <div class="map-loading" id="mapLoading"><span class="spinner"></span><span data-i18n="loading">불러오는 중…</span></div>
+    <div class="map-msg" id="mapMsg" hidden>
+      <span id="mapMsgText"></span>
+      <button type="button" id="retryBtn" data-i18n="retry">다시 시도</button>
+    </div>
+  </div>
+
+  <section class="sheet" id="sheet" data-i18n-aria="sheetFeed" aria-label="실시간 피드">
+    <button type="button" class="sheet-handle" id="sheetHandle" data-i18n-aria="sheetExpand" aria-label="목록 펼치기"><i></i></button>
+    <div class="sheet-head" id="sheetHead">
+      <div class="sheet-tabs" role="tablist">
+        <button type="button" class="sheet-tab active" data-tab="feed" role="tab"><span data-i18n="sheetFeed">실시간 피드</span><em id="feedCount">0</em></button>
+        <button type="button" class="sheet-tab" data-tab="news" role="tab"><span data-i18n="sheetNews">🌐 세계 속보</span><em id="newsCount">0</em></button>
+      </div>
+      <button type="button" class="sheet-toggle" id="sheetToggle" data-i18n-aria="sheetExpand" aria-label="목록 펼치기"><span id="sheetChevron" aria-hidden="true">▲</span></button>
+    </div>
+    <div class="sheet-body" id="feedList" role="tabpanel"></div>
+    <div class="sheet-body" id="newsList" role="tabpanel" hidden></div>
+  </section>
+
+  <div class="detail-backdrop" id="detailBackdrop" hidden></div>
+  <article class="detail" id="detail" role="dialog" aria-modal="true" hidden></article>
+</div>
+
+<script src="./vendor/leaflet.js"></script>
+<script src="./js/i18n.js"></script>
+<script src="./js/data.js"></script>
+<script src="./js/app.js?v=1"></script>
+</body>
+</html>
