@@ -75,3 +75,13 @@ cd world-now && python3 -m http.server 8000
 LD_LIBRARY_PATH=$PWD/.sysroot/root/usr/lib/x86_64-linux-gnu python3 world-now/tools/verify.py
 LD_LIBRARY_PATH=$PWD/.sysroot/root/usr/lib/x86_64-linux-gnu python3 world-now/tools/verify.py https://kiyoung762-design.github.io/world-now/
 ```
+
+### 결과 (2026-12-21, 라이브)
+
+- **로컬 54/54 · 라이브 55/55 통과** (Playwright 390×844 · 콘솔 오류 0 · pageerror 0 · HTTP≥400 0)
+- 라이브 실시간 집계: **지진 45건**(오늘 2.5+) · 7일 전환 시 **109건**(4.5+) · **자연재해 60건**(산불 57 · 화산 등 · 태풍/폭풍·해빙 3) · **위기·분쟁 고정 참조 17곳** · **DW 속보 12건** · 마커 122개
+- 마커 탭 → 상세 카드 열림(USGS · NASA EONET · 고정 참조 각각), 지진 크기 비교 가이드 5단계 + 현재 규모 강조, 공식 원문 링크.
+- 필터 5종(전체/지진/산불·화산/태풍·홍수/분쟁·위기) · 오늘↔7일 · 하단 시트 토글·드래그·스크롤 · 세계 속보 탭 · 한국 복귀 버튼 · 수동 새로고침.
+- EN/JA 페이지·상세 카드 한글 잔존 **0자**, 헤더 KO↔EN↔JA 실시간 전환, PWA(manifest·SW·아이콘 8종).
+- 허브: `./world-now/` 카드(NEW) · `앱 35개` · 생활 `13` · 아이콘 200.
+- 대표 스크린샷(390×844 @2x = 780×1688): `downloads/worldnow-map.png` · `downloads/worldnow-detail.png` · `downloads/worldnow-list.png`

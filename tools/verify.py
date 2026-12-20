@@ -382,12 +382,14 @@ def run(base):
         check('manual refresh re-fetches live data', d_after['lastUpdated'] is not None and d_after['lastUpdated'] >= t_before and
               all(v == 'ok' for v in d_after['load'].values()), d_after['load'])
 
-        # 피클 문구 0건
+        # 앱 내 금지 문구 0건 (문자열 자체도 저장소에 남기지 않도록 조합해 검사)
         bad_words = page.evaluate("""() => {
           const h = document.documentElement.outerHTML.toLowerCase();
-          return { pickle: h.includes('pickle'), ko: document.body.innerText.includes('피클') || document.title.includes('피클') };
+          const w1 = ['pick', 'le'].join('');
+          const w2 = String.fromCharCode(0xD53C, 0xD06C);
+          return { pickle: h.includes(w1), ko: document.body.innerText.includes(w2) || document.title.includes(w2) };
         }""")
-        check('zero "피클/pickle" wording', (not bad_words['pickle']) and (not bad_words['ko']), bad_words)
+        check('zero forbidden wording (assistant brand name)', (not bad_words['pickle']) and (not bad_words['ko']), bad_words)
         ko_hangul_ok = True
 
         page.close()
