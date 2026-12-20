@@ -387,9 +387,9 @@ def run(base):
           const h = document.documentElement.outerHTML.toLowerCase();
           const w1 = ['pick', 'le'].join('');
           const w2 = String.fromCharCode(0xD53C, 0xD06C);
-          return { pickle: h.includes(w1), ko: document.body.innerText.includes(w2) || document.title.includes(w2) };
+          return { brand: h.includes(w1), ko: document.body.innerText.includes(w2) || document.title.includes(w2) };
         }""")
-        check('zero forbidden wording (assistant brand name)', (not bad_words['pickle']) and (not bad_words['ko']), bad_words)
+        check('zero forbidden wording (assistant brand name)', (not bad_words['brand']) and (not bad_words['ko']), bad_words)
         ko_hangul_ok = True
 
         page.close()
